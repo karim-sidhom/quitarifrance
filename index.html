@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1a6e">
+<title>Qitari France – détecteur de passage de train</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{--bg:#0d1a6e;--panel:#09124f;--ink:#e8ebff;--mute:#9aa5e6;--gold:#f2c230;--red:#ff3b30;--amb:#ffb020;--grn:#2fd27a;--line:#2a3a9c}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+body.alarm{animation:pulse 1s steps(2) infinite}
+@keyframes pulse{50%{background:#5a0d12}}
+@media(prefers-reduced-motion:reduce){body.alarm{animation:none;background:#5a0d12}}
+header,main{max-width:880px;margin:0 auto;padding:0 16px}
+header{padding-top:20px}
+h1{font:700 34px/1.1 "Barlow Semi Condensed",sans-serif;margin:0;color:var(--gold);letter-spacing:.5px}
+header p{margin:4px 0 16px;color:var(--mute);max-width:60ch}
+.sig{display:flex;gap:20px;align-items:center;background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:18px}
+.housing{display:flex;flex-direction:column;gap:10px;background:#04072a;border:3px solid #fff;border-radius:12px;padding:12px;flex:none}
+.housing i{width:44px;height:44px;border-radius:50%;background:#1a2057;display:block;transition:background .3s,box-shadow .3s}
+.housing i.on.r{background:var(--red);box-shadow:0 0 26px 6px var(--red)}
+.housing i.on.a{background:var(--amb);box-shadow:0 0 22px 5px var(--amb)}
+.housing i.on.v{background:var(--grn);box-shadow:0 0 22px 5px var(--grn)}
+h2{font:700 26px/1.15 "Barlow Semi Condensed",sans-serif;margin:0 0 4px}
+h3{font:600 15px "Barlow Semi Condensed",sans-serif;margin:0 0 6px;color:var(--gold)}
+.note,#sub{color:var(--mute);margin:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{font:600 15px Barlow,sans-serif;border:0;border-radius:8px;padding:10px 16px;background:var(--gold);color:#1a1500;cursor:pointer;min-height:44px}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.grid{display:grid;grid-template-columns:1fr;gap:12px;margin:12px 0}
+@media(min-width:720px){.grid{grid-template-columns:1fr 1.6fr}}
+article{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.big{font:700 32px/1.1 "Barlow Semi Condensed",sans-serif;margin:0}
+.stn{padding:8px 0;border-top:1px solid var(--line)}
+.stn:first-child{border-top:0;padding-top:0}
+.stn b{display:block}
+.stn ul{list-style:none;margin:4px 0 0;padding:0;font-size:14px;color:var(--mute)}
+.stn li.soon{color:var(--amb);font-weight:600}
+.stn li.now{color:var(--red);font-weight:700}
+#map{height:300px;border-radius:12px;border:1px solid var(--line);margin-bottom:12px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:24px}
+summary{cursor:pointer;font-weight:600}
+label{display:block;margin:12px 0 4px;color:var(--mute);font-size:14px}
+input{width:100%;font:16px Barlow,sans-serif;padding:10px;border-radius:8px;border:1px solid var(--line);background:#04072a;color:var(--ink)}
+.warn{font-size:13px;color:var(--mute);margin:16px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Qitari France</h1>
+  <p>Vous êtes près d’une voie ferrée ? Qitari croise votre position GPS, le tracé des voies (OpenStreetMap) et les prochains trains des gares voisines (SNCF, temps réel).</p>
+</header>
+<main>
+  <section class="sig" aria-live="polite">
+    <div class="housing" aria-hidden="true"><i id="lR" class="r"></i><i id="lA" class="a"></i><i id="lV" class="v"></i></div>
+    <div>
+      <h2 id="msg">En attente du GPS</h2>
+      <p id="sub">Appuyez sur « Démarrer la veille » pour activer la détection.</p>
+      <div class="btns">
+        <button id="go" type="button">Démarrer la veille</button>
+        <button id="test" type="button" class="ghost">Tester l’alarme</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <article><h3>Voie ferrée la plus proche</h3><p id="trk" class="big">—</p><p id="trkN" class="note">Aucune mesure pour l’instant.</p></article>
+    <article><h3>Gares voisines et prochains trains</h3><div id="st"><p class="note">Les gares apparaissent après le premier signal GPS.</p></div></article>
+  </section>
+
+  <div id="map" role="img" aria-label="Carte avec votre position et les voies ferrées"></div>
+
+  <details id="set">
+    <summary>Réglages et jeton SNCF</summary>
+    <label for="tok">Jeton API SNCF (navitia, stocké uniquement dans ce navigateur)</label>
+    <input id="tok" type="password" autocomplete="off" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+    <label for="dist">Distance d’alerte à la voie (mètres)</label>
+    <input id="dist" type="number" min="20" max="1000" step="10">
+    <label for="min">Alerte si un train part dans moins de (minutes)</label>
+    <input id="min" type="number" min="2" max="30" step="1">
+    <div class="btns"><button id="save" type="button">Enregistrer</button></div>
+    <p class="warn">Qitari estime le risque à partir des horaires temps réel des gares proches : l’API SNCF ne donne pas la position GPS des trains. Ne remplace jamais votre vigilance près d’une voie.</p>
+  </details>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const API='https://api.sncf.com/v1/coverage/sncf';
+const cfg={tok:localStorage.qfTok||'',dist:+localStorage.qfDist||150,min:+localStorage.qfMin||8};
+let pos=null,track=null,stations=[],map,me,pts,lastFetch={t:0,p:null},watchId=null,ac=null,level='';
+
+/* ---------- Réglages ---------- */
+$('#tok').value=cfg.tok;$('#dist').value=cfg.dist;$('#min').value=cfg.min;
+if(!cfg.tok)$('#set').open=true;
+$('#save').onclick=()=>{
+  cfg.tok=$('#tok').value.trim();cfg.dist=+$('#dist').value||150;cfg.min=+$('#min').value||8;
+  localStorage.qfTok=cfg.tok;localStorage.qfDist=cfg.dist;localStorage.qfMin=cfg.min;
+  $('#sub').textContent='Réglages enregistrés.';lastFetch.t=0;if(pos)refresh();
+};
+
+/* ---------- Outils ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const parse=s=>{const m=s.match(/(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)/);return new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5],+m[6])};
+const nowParis=()=>new Date(new Date().toLocaleString('en-US',{timeZone:'Europe/Paris'}));
+const hav=(a,b)=>{const R=6371e3,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r;
+  const x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+function dSeg(p,a,b){
+  const k=Math.cos(p.lat*Math.PI/180),X=q=>(q.lon-p.lon)*111320*k,Y=q=>(q.lat-p.lat)*110540;
+  const ax=X(a),ay=Y(a),dx=X(b)-ax,dy=Y(b)-ay;
+  const t=dx||dy?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy))):0;
+  return Math.hypot(ax+t*dx,ay+t*dy);
+}
+async function api(path){
+  if(!cfg.tok)throw new Error('Ajoutez votre jeton SNCF dans les réglages.');
+  const r=await fetch(API+path,{headers:{Authorization:'Basic '+btoa(cfg.tok+':')}});
+  if(r.status===401)throw new Error('Jeton SNCF refusé (401). Vérifiez-le dans les réglages.');
+  if(!r.ok)throw new Error('Erreur SNCF '+r.status);
+  return r.json();
+}
+
+/* ---------- Voie ferrée (OpenStreetMap / Overpass) ---------- */
+async function findTrack(p){
+  const q=`[out:json][timeout:12];way(around:500,${p.lat},${p.lon})[railway~"^(rail|light_rail)$"][!service];out geom;`;
+  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)});
+  if(!r.ok)throw new Error('Overpass indisponible ('+r.status+')');
+  const j=await r.json();let best=null;
+  for(const w of j.elements||[]){const g=w.geometry||[];
+    for(let i=0;i<g.length-1;i++){const d=dSeg(p,g[i],g[i+1]);if(!best||d<best.d)best={d,name:(w.tags&&(w.tags.name||w.tags.ref))||''}}}
+  return best;
+}
+
+/* ---------- Gares et trains (API SNCF / Navitia) ---------- */
+async function findStations(p){
+  const j=await api(`/coords/${p.lon};${p.lat}/places_nearby?type%5B%5D=stop_area&distance=6000&count=4`);
+  const list=(j.places_nearby||[]).map(x=>({id:x.id,name:x.name,d:+x.distance||hav(p,{lat:+x.stop_area.coord.lat,lon:+x.stop_area.coord.lon}),c:x.stop_area&&x.stop_area.coord,trains:[]}));
+  await Promise.all(list.map(async s=>{
+    try{
+      const d=await api(`/stop_areas/${encodeURIComponent(s.id)}/departures?data_freshness=realtime&count=6&duration=3600`);
+      s.trains=(d.departures||[]).map(x=>{
+        const t=parse(x.stop_date_time.departure_date_time),b=parse(x.stop_date_time.base_departure_date_time);
+        const i=x.display_informations;
+        return{t,delay:Math.round((t-b)/60000),min:(t-nowParis())/60000,
+          label:[i.commercial_mode,i.headsign].filter(Boolean).join(' ')+' → '+(i.direction||'?').replace(/\s*\(.*\)$/,'')};
+      }).sort((a,b)=>a.t-b.t);
+    }catch(e){s.err=e.message}
+  }));
+  return list;
+}
+
+/* ---------- Niveau d’alerte ---------- */
+function evaluate(){
+  if(!pos||!track&&!stations.length)return;
+  const near=track&&track.d<=cfg.dist,close=track&&track.d<=cfg.dist*3;
+  const mins=stations.filter(s=>s.d<=4000).flatMap(s=>s.trains.map(t=>t.min).filter(m=>m>-1));
+  const next=mins.length?Math.min(...mins):null;
+  const soon=next!==null&&next<=cfg.min,later=next!==null&&next<=cfg.min*2;
+  if(near&&soon)setLevel('r','Danger : train probable','Vous êtes à '+Math.round(track.d)+' m d’une voie et un train part dans '+Math.max(0,Math.round(next))+' min d’une gare voisine. Éloignez-vous de la voie.');
+  else if((near&&later)||(close&&soon))setLevel('a','Prudence','Voie à '+Math.round(track.d)+' m, prochain train dans '+Math.round(next)+' min. Restez attentif.');
+  else if(!track)setLevel('v','Aucune voie à moins de 500 m','Vous pouvez avancer sereinement. Qitari continue de surveiller.');
+  else setLevel('v','Situation calme','Voie à '+Math.round(track.d)+' m, aucun train imminent dans les gares voisines.');
+}
+function setLevel(l,msg,sub){
+  $('#msg').textContent=msg;$('#sub').textContent=sub;
+  $('#lR').classList.toggle('on',l==='r');$('#lA').classList.toggle('on',l==='a');$('#lV').classList.toggle('on',l==='v');
+  document.body.classList.toggle('alarm',l==='r');
+  if(l==='r'&&level!=='r'){siren();navigator.vibrate&&navigator.vibrate([400,150,400,150,400])}
+  level=l;
+}
+function siren(){
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    for(let i=0;i<6;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.35;
+      o.type='square';o.frequency.value=i%2?660:880;g.gain.value=.15;o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.3)}}catch(e){}
+}
+
+/* ---------- Affichage ---------- */
+function render(){
+  $('#trk').textContent=track?Math.round(track.d)+' m':'> 500 m';
+  $('#trkN').textContent=track?(track.name?'Ligne : '+track.name:'Voie ferrée détectée via OpenStreetMap.'):'Aucune voie ferrée trouvée autour de vous.';
+  const box=$('#st');box.replaceChildren();
+  if(!stations.length){const p=document.createElement('p');p.className='note';p.textContent='Aucune gare trouvée dans un rayon de 6 km.';box.append(p)}
+  for(const s of stations){
+    const d=document.createElement('div');d.className='stn';
+    const b=document.createElement('b');b.textContent=s.name+' · '+(s.d/1000).toFixed(1)+' km';d.append(b);
+    const ul=document.createElement('ul');
+    if(s.err){const li=document.createElement('li');li.textContent=s.err;ul.append(li)}
+    else if(!s.trains.length){const li=document.createElement('li');li.textContent='Aucun départ dans l’heure.';ul.append(li)}
+    for(const t of s.trains.slice(0,4)){
+      const li=document.createElement('li');
+      li.className=t.min<=cfg.min?(t.min<=2?'now':'soon'):'';
+      li.textContent=pad(t.t.getHours())+':'+pad(t.t.getMinutes())+(t.delay>0?' (+'+t.delay+' min)':'')+' · '+t.label+' · dans '+Math.max(0,Math.round(t.min))+' min';
+      ul.append(li);
+    }
+    d.append(ul);box.append(d);
+  }
+  if(map){me.setLatLng([pos.lat,pos.lon]);pts.clearLayers();
+    stations.forEach(s=>{if(s.c)L.marker([+s.c.lat,+s.c.lon],{title:s.name}).bindTooltip(s.name).addTo(pts)})}
+}
+function initMap(p){
+  if(map)return;
+  map=L.map('map').setView([p.lat,p.lon],16);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+  L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenRailwayMap'}).addTo(map);
+  me=L.circleMarker([p.lat,p.lon],{radius:9,color:'#fff',weight:3,fillColor:'#f2c230',fillOpacity:1}).addTo(map);
+  pts=L.layerGroup().addTo(map);
+}
+
+/* ---------- Boucle principale ---------- */
+async function refresh(){
+  const now=Date.now();
+  if(lastFetch.p&&now-lastFetch.t<20000&&hav(lastFetch.p,pos)<40)return;
+  lastFetch={t:now,p:{...pos}};
+  try{
+    [track,stations]=await Promise.all([findTrack(pos),findStations(pos)]);
+    render();evaluate();
+  }catch(e){$('#sub').textContent=e.message;lastFetch.t=0}
+}
+$('#go').onclick=()=>{
+  if(!navigator.geolocation){$('#sub').textContent='La géolocalisation n’est pas disponible sur cet appareil.';return}
+  if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;$('#go').textContent='Démarrer la veille';$('#sub').textContent='Veille arrêtée.';return}
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
+  $('#go').textContent='Arrêter la veille';$('#msg').textContent='Recherche de votre position…';
+  watchId=navigator.geolocation.watchPosition(g=>{
+    pos={lat:g.coords.latitude,lon:g.coords.longitude};initMap(pos);map.setView([pos.lat,pos.lon]);me.setLatLng([pos.lat,pos.lon]);refresh();
+  },e=>{$('#sub').textContent='GPS : '+(e.code===1?'autorisation refusée. Activez la localisation pour ce site.':'position indisponible.')},
+  {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+};
+$('#test').onclick=()=>{level='';setLevel('r','Test : danger train probable','Voici le son et l’affichage de l’alarme. Appuyez sur « Démarrer la veille » pour reprendre.')};
+setInterval(()=>{if(pos&&cfg.tok){lastFetch.t=0;refresh()}},60000);
+</script>
+</body>
+</html>
