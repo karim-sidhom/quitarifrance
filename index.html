@@ -13,6 +13,67 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script id="qtMuteAudioPatch">
+/* كتم صوت الإنذار: كل صفارات وبيبات التطبيق (WebAudio) تمرّ عبر destination — نحوّلها إلى gain رئيسي واحد لكل AudioContext.
+   الكتم يخفض الصوت فقط؛ الإنذار نفسه (الشاشة الحمراء، الاهتزاز، منطق القفل) يستمر كما هو. */
+(function(){
+  var muted=false, items=[];
+  var api=window.__qtAlarmMute={supported:false,isMuted:function(){return muted;},
+    set:function(v){muted=!!v;items=items.filter(function(it){return it.ctx.state!=='closed';});items.forEach(apply);}};
+  function apply(it,instant){try{var p=it.gain.gain,v=muted?0:1;
+    if(instant){p.value=v;}else{var t=it.ctx.currentTime;p.cancelScheduledValues(t);p.setTargetAtTime(v,t,0.01);}}catch(e){}}
+  try{
+    var C=window.AudioContext||window.webkitAudioContext,o=C&&C.prototype,d=null;
+    while(o&&!d){d=Object.getOwnPropertyDescriptor(o,'destination');if(!d)o=Object.getPrototypeOf(o);}
+    if(d&&d.get){
+      var realGet=d.get,map=new WeakMap();
+      Object.defineProperty(o,'destination',{configurable:true,enumerable:d.enumerable,get:function(){
+        var real=realGet.call(this);
+        try{
+          if(typeof this.createGain!=='function'||(window.OfflineAudioContext&&this instanceof OfflineAudioContext))return real;
+          var it=map.get(this);
+          if(!it){var g=this.createGain();g.connect(real);it={ctx:this,gain:g};map.set(this,it);items.push(it);apply(it,true);}
+          return it.gain;
+        }catch(e){return real;}
+      }});
+      api.supported=true;
+    }
+  }catch(e){}
+})();
+</script>
+<style id="qtMuteStyle">
+#qtMuteWidget{position:fixed;z-index:1000001;right:calc(8px + env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);
+  display:flex;flex-direction:row;align-items:center;gap:8px;direction:ltr;font-family:'Tajawal','Cairo',sans-serif;pointer-events:none;}
+#qtMuteWidget>*{pointer-events:auto;}
+#qtMuteBtn{appearance:none;-webkit-appearance:none;cursor:pointer;margin:0;width:62px;min-height:62px;padding:6px 4px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:18px;
+  border:2px solid rgba(255,215,0,.65);background:rgba(13,26,110,.94);color:#ffe566;font-family:inherit;font-weight:800;
+  font-size:10px;line-height:1.2;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.5);-webkit-tap-highlight-color:transparent;touch-action:manipulation;}
+#qtMuteBtn .qtm-ico{font-size:22px;line-height:1;}
+#qtMuteBtn:active{transform:scale(.95);}
+#qtMuteBtn.qtm-on{background:#a30014;border-color:#ff6b6b;color:#fff;animation:qtmPulse 1.4s ease-in-out infinite;}
+@keyframes qtmPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,60,60,.7),0 4px 14px rgba(0,0,0,.5);}50%{box-shadow:0 0 0 9px rgba(255,60,60,0),0 4px 14px rgba(0,0,0,.5);}}
+@media (prefers-reduced-motion:reduce){#qtMuteBtn.qtm-on{animation:none;}}
+#qtMuteWarn{display:none;max-width:min(240px,calc(100vw - 96px));background:rgba(120,0,16,.96);color:#fff;border:2px solid #ff6b6b;
+  border-radius:14px;padding:8px 10px;font-size:12px;line-height:1.6;box-shadow:0 4px 16px rgba(0,0,0,.55);cursor:pointer;}
+#qtMuteWidget.qtm-muted #qtMuteWarn{display:block;}
+#qtMuteWarn .qtm-head{font-weight:900;color:#ffd6d6;}
+#qtMuteWarn .qtm-full{display:none;margin-top:4px;font-weight:500;}
+#qtMuteWarn.qtm-open .qtm-full{display:block;}
+#qtMuteBtn .qtm-ico{position:relative;display:block;width:30px;height:36px;}
+#qtMuteBtn .qtm-ico svg{width:100%;height:100%;display:block;filter:drop-shadow(0 0 1.5px #ffe566);}
+#qtMuteBtn .qtm-spk{font-size:17px;line-height:1;}
+#qtMuteBtn .qtm-cd{font-size:11px;font-weight:900;direction:ltr;font-variant-numeric:tabular-nums;}
+#qtMuteBtn .qtm-cd:empty{display:none;}
+#qtMutePick{display:none;flex-direction:column;gap:5px;background:rgba(13,26,110,.96);border:2px solid rgba(255,215,0,.65);
+  border-radius:14px;padding:8px;box-shadow:0 4px 16px rgba(0,0,0,.55);}
+#qtMutePick.qtm-show{display:flex;}
+#qtMutePick .qtm-pt{font-size:11px;font-weight:800;color:#ffe566;text-align:center;}
+#qtMutePick button{appearance:none;-webkit-appearance:none;cursor:pointer;margin:0;min-height:36px;padding:6px 12px;border-radius:10px;
+  border:1px solid rgba(255,215,0,.45);background:rgba(255,255,255,.08);color:#fff;font-family:inherit;font-weight:700;font-size:12px;
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;}
+#qtMutePick button:active{transform:scale(.96);}
+</style>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{
@@ -600,6 +661,12 @@ body{
 }
 .station-name-label::before{ border-top-color:#ffd700; }
 .leaflet-tooltip.station-name-label{ pointer-events:none; }
+</style>
+<style id="masquerBadges">
+/* Badges retirés de la vue : RADAR ACTIF, FAUCHEUSES ACTIVES, Trains non répertoriés (la logique d'alarme reste active) */
+#radarBadgeIndependant,#radarPanelIndependant,
+#fauchBadgeIndependant,#fauchPanelIndependant,
+#nonRefBadgeIndependant,#nonRefPanelIndependant{display:none !important;}
 </style>
 </head>
 <body>
@@ -10042,6 +10109,84 @@ document.getElementById('toggleStationsBtn').click(); // نعرض كل المح�
     badge.textContent='🚉 Gares France (API) : démarrage…'; badge.onclick=loadStations;
     document.body.appendChild(badge); loadStations();
   },800);
+})();
+</script>
+<div id="qtMuteWidget" style="display:none">
+  <button type="button" id="qtMuteBtn" aria-pressed="false"><span class="qtm-ico" aria-hidden="true"><svg viewBox="0 0 30 34" xmlns="http://www.w3.org/2000/svg"><rect x="11" y="22" width="4" height="11" rx="1.5" fill="#0d1a4a"/><rect x="16" y="22" width="4" height="11" rx="1.5" fill="#0d1a4a"/><rect x="5" y="10" width="4" height="11" rx="2" fill="#16266e"/><rect x="21" y="10" width="4" height="11" rx="2" fill="#16266e"/><rect x="8" y="8" width="14" height="15" rx="3" fill="#1a2f7a"/><circle cx="15" cy="12" r="1" fill="#ffd700"/><circle cx="15" cy="15.5" r="1" fill="#ffd700"/><circle cx="15" cy="19" r="1" fill="#ffd700"/><circle cx="15" cy="5" r="5" fill="#e8b98a"/><path d="M9.5 3 h11 a1 1 0 0 1 1 1 v2.5 h-13 v-2.5 a1 1 0 0 1 1 -1 z" fill="#c0392b"/><line x1="15" y1="3" x2="15" y2="0.5" stroke="#111" stroke-width="1"/><circle cx="15" cy="0.3" r="1" fill="#111"/></svg></span><span class="qtm-spk" aria-hidden="true">🔊</span><span class="qtm-lbl"></span><span class="qtm-cd"></span></button>
+  <div id="qtMuteWarn" role="status" aria-live="assertive"><div class="qtm-head"></div><div class="qtm-full"></div></div>
+  <div id="qtMutePick" role="group"></div>
+</div>
+<script id="qtMuteUI">
+(function(){
+  var api=window.__qtAlarmMute,w=document.getElementById('qtMuteWidget');
+  if(!api||!w)return;
+  if(!api.supported){console.warn('qtMute: WebAudio destination non patchable — bouton masqué');return;}
+  /* ✏️ النصوص قابلة للتعديل هنا */
+  var TXT={
+    btnMute:'Mode gare', btnMuted:'Fin du mode gare',
+    ariaMute:'Activer le mode gare (couper le son des alarmes)', ariaMuted:'Mode gare activé, son coupé — appuyez pour l’arrêter',
+    warnHead:'⚠️ Mode gare — son coupé, vous n’entendrez pas la sirène d’alarme',
+    warnHeadTimed:'⚠️ Mode gare — son coupé. Retour automatique dans {t}',
+    pickTitle:'Mode gare (son coupé) pendant :', pickForever:'Jusqu’à ce que je le désactive',
+    warnFull:'Si un train approche, vous n’entendrez aucun avertissement sonore, ce qui peut mettre votre vie en danger. Restez loin de la voie, surveillez l’écran et les vibrations, et remettez le son dès que possible.'
+  };
+  var btn=document.getElementById('qtMuteBtn'),warn=document.getElementById('qtMuteWarn'),
+      ico=btn.querySelector('.qtm-ico'),lbl=btn.querySelector('.qtm-lbl'),timer=null;
+  warn.querySelector('.qtm-head').textContent=TXT.warnHead;
+  warn.querySelector('.qtm-full').textContent=TXT.warnFull;
+  var pick=document.getElementById('qtMutePick'),cd=btn.querySelector('.qtm-cd'),
+      until=0,tick=null,pickTimer=null,DURS=[5,15,30,60];
+  function open(o){warn.classList.toggle('qtm-open',!!o);}
+  function fmt(ms){var s=Math.max(0,Math.ceil(ms/1000)),m=Math.floor(s/60);s=s%60;return m+':'+(s<10?'0':'')+s;}
+  function showPick(v){clearTimeout(pickTimer);pick.classList.toggle('qtm-show',!!v);
+    if(v)pickTimer=setTimeout(function(){showPick(false);},8000);}
+  /* قائمة المدد */
+  (function(){var t=document.createElement('div');t.className='qtm-pt';t.textContent=TXT.pickTitle;pick.appendChild(t);
+    DURS.forEach(function(m){var b=document.createElement('button');b.type='button';b.setAttribute('data-min',m);
+      b.textContent=m===60?'1 heure':m+' min';pick.appendChild(b);});
+    var f=document.createElement('button');f.type='button';f.setAttribute('data-min','0');f.textContent=TXT.pickForever;pick.appendChild(f);})();
+  function render(){var m=api.isMuted(),left=(m&&until)?until-Date.now():0;
+    w.classList.toggle('qtm-muted',m);btn.classList.toggle('qtm-on',m);
+    btn.setAttribute('aria-pressed',m?'true':'false');btn.setAttribute('aria-label',m?TXT.ariaMuted:TXT.ariaMute);
+    btn.querySelector('.qtm-spk').textContent=m?'🔇':'🔊';lbl.textContent=m?TXT.btnMuted:TXT.btnMute;
+    cd.textContent=left>0?fmt(left):'';
+    warn.querySelector('.qtm-head').textContent=left>0?TXT.warnHeadTimed.replace('{t}',fmt(left)):TXT.warnHead;}
+  function unmute(auto){clearInterval(tick);tick=null;until=0;api.set(false);clearTimeout(timer);open(false);render();
+    if(auto){try{if(navigator.vibrate)navigator.vibrate([200,100,200]);}catch(e){}}}
+  function checkEnd(){if(until&&Date.now()>=until)unmute(true);else render();}
+  function startMute(min){showPick(false);api.set(true);clearInterval(tick);tick=null;
+    until=min?Date.now()+min*60000:0;
+    if(min)tick=setInterval(checkEnd,1000);
+    render();clearTimeout(timer);open(true);timer=setTimeout(function(){open(false);},9000);}
+  btn.addEventListener('click',function(){
+    if(api.isMuted()){unmute(false);return;}
+    showPick(!pick.classList.contains('qtm-show'));
+  });
+  pick.addEventListener('click',function(e){var b=e.target.closest?e.target.closest('button[data-min]'):null;
+    if(b)startMute(Number(b.getAttribute('data-min')));});
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)checkEnd();});
+  warn.addEventListener('click',function(){clearTimeout(timer);open(!warn.classList.contains('qtm-open'));});
+  /* مخفي أثناء شاشة البداية (splash) */
+  function sync(){var s=document.getElementById('qitariSplash');w.style.display=(s&&s.parentNode)?'none':'flex';}
+  sync();var iv=setInterval(function(){sync();if(!document.getElementById('qitariSplash'))clearInterval(iv);},400);
+  render();
+})();
+</script>
+<script id="f12Redirect">
+/* Touche F12 et clic droit : redirection vers bastonade.kieda.online */
+(function(){
+  function go(e){
+    var k=e.key||'', c=e.keyCode||e.which;
+    if(k==='F12'||c===123){
+      try{ e.preventDefault(); e.stopPropagation(); }catch(x){}
+      window.location.href='https://bastonade.kieda.online';
+    }
+  }
+  window.addEventListener('keydown',go,true);
+  window.addEventListener('contextmenu',function(e){ /* clic droit (Inspecter) : même résultat que F12 */
+    try{ e.preventDefault(); e.stopPropagation(); }catch(x){}
+    window.location.href='https://bastonade.kieda.online';
+  },true);
 })();
 </script>
 </body>
