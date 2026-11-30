@@ -4406,7 +4406,7 @@ function minsToHHMM(mins){ mins=((mins%1440)+1440)%1440; const h=Math.floor(mins
 function formatDuration(mins){
   if(mins<0) mins += 24*60; // عبور منتصف الليل
   const h=Math.floor(mins/60), m=mins%60;
-  return h>0 ? (h+'س'+String(m).padStart(2,'0')) : (m+' min');
+  return h>0 ? (h+' h '+String(m).padStart(2,'0')+' min') : (m+' min');
 }
 // ---------- خطة الرحلة: اختيار Gare de départ ومحطة Arrivée مباشرة ----------
 function stationNamesUsedInTrains(){
@@ -4477,7 +4477,7 @@ function nextTrainAtStations(stationNames){
 }
 function formatHoursMinutes(mins){
   const h=Math.floor(mins/60), m=Math.round(mins%60);
-  return h>0 ? (h+' ساعة'+(m>0?(' et'+m+' min'):'')) : (m+' minutes');
+  return h>0 ? (h+' h'+(m>0?(' '+String(m).padStart(2,'0')+' min'):'')) : (m+' min');
 }
 function nearestStation(pos){
   let best=null, bestDist=Infinity;
@@ -4686,7 +4686,7 @@ function renderAllTrainsOverview(){
     const duree = formatDuration(minutesOf(last.time)-minutesOf(first.time));
     rows.push({sortKey:minutesOf(first.time), html:`
       <div class="line-item">
-        <div class="row" style="border:none;padding:2px 0"><span>🚆 <b>${t.name}</b></span><span class="badge">${stops.length} محطات</span></div>
+        <div class="row" style="border:none;padding:2px 0"><span>🚆 <b>${t.name}</b></span><span class="badge">${stops.length} arrêts</span></div>
         <div class="row" style="border:none;padding:2px 0"><span>${first.name}</span><b>${first.time}</b></div>
         <div class="row" style="border:none;padding:2px 0"><span>${last.name}</span><b>${last.time}</b></div>
         <div class="row" style="border:none;padding:2px 0"><span>Durée totale du trajet</span><b>${duree}</b></div>
