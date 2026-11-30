@@ -2234,14 +2234,14 @@ function trainLiveStatusText(trainName){
 // ---------- map init ----------
 let streetLayer=null, satelliteLayer=null, satelliteMode=false;
 function initMap(){
-  var tunisiaBounds = L.latLngBounds([[41.0,-5.8],[51.5,10.0]]);
+  var franceBounds = L.latLngBounds([[41.0,-5.8],[51.5,10.0]]);
   map = L.map('map',{
     zoomControl:false,
-    maxBounds:tunisiaBounds,
+    maxBounds:franceBounds,
     maxBoundsViscosity:1.0,
     minZoom:5
   }).setView([46.6,2.5],6);
-  map.setMaxBounds(tunisiaBounds);
+  map.setMaxBounds(franceBounds);
   streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18});
   satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19, attribution:'Esri'});
   streetLayer.addTo(map);
@@ -2675,7 +2675,6 @@ function fetchNearbyRailways(){
       saveTracks();
       computeSyntheticStationTracks();
       redrawTracks();
-      if(map) map.setView([lat,lon],12);
       btn.textContent='✅ Chargé '+osmTracks.length+' tronçon de voie';
     }catch(err){
       btn.textContent='❌ Échec du chargement, réessayez';
@@ -5515,7 +5514,7 @@ function onPos(pos){
         iconSize:[30,30], iconAnchor:[15,15]
       });
       userMarker = L.marker([latitude,longitude],{icon:carIcon}).addTo(map);
-      map.setView([latitude,longitude],13);
+      /* carte fixée sur la France : pas de recentrage sur le GPS */
     } else {
       userMarker.setLatLng([latitude,longitude]);
     }
