@@ -10161,12 +10161,78 @@ document.getElementById('toggleStationsBtn').click(); // نعرض كل المح�
     badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 40px);right:8px;z-index:9000;background:#0d1a6e;color:#ffd400;padding:5px 9px;border-radius:8px;font:700 11px system-ui';
     badge.textContent='🛤 Voies : démarrage…'; document.body.appendChild(badge);
     setInterval(()=>{
-      let p=(typeof lastPos!=='undefined')?lastPos:null;
-      if(!p){ try{ const c=map.getCenter(); p=[c.lat,c.lng]; }catch(e){ return; } } /* pas de GPS : on utilise le centre de la carte */
+      let p=null;
+      try{ const c=map.getCenter(); p=[c.lat,c.lng]; }catch(e){ p=(typeof lastPos!=='undefined')?lastPos:null; } /* on charge là où la carte est affichée */
+      if(!p) return;
       const lat=p.lat!==undefined?p.lat:p[0], lon=p.lon!==undefined?p.lon:p[1];
       if(!isFinite(lat)||!isFinite(lon)) return;
       if(!lastLoad||haversineTN([lat,lon],lastLoad)>6000) load(lat,lon);
-    },15000);
+    },4000);
+  },800);
+})();
+</script>
+
+<script>
+/* ===== Voies ferrées de TOUTE la France : fichier officiel SNCF Réseau (data.gouv.fr), chargé une fois puis mis en cache ===== */
+(function(){
+  const URLS=['https://www.data.gouv.fr/api/1/datasets/r/93aa5f9f-07c7-4c01-a201-1b7e4e03f075',
+              'https://www.data.gouv.fr/api/1/datasets/r/bdedd313-bbb6-48f4-988a-48cda4b70ecf'];
+  const CACHE='qitari-rfn-v1';
+  let badge=null, done=false;
+  const okLL=(lon,lat)=>lon>-6&&lon<10&&lat>41&&lat<52;
+  function geomOf(o){
+    if(!o||typeof o!=='object') return null;
+    let g=o.geometry||o.geo_shape||(o.fields&&o.fields.geo_shape)||(o.record&&o.record.fields&&o.record.fields.geo_shape)||null;
+    if(g&&g.geometry) g=g.geometry;
+    if(!g&&(o.type==='LineString'||o.type==='MultiLineString')) g=o;
+    return g&&g.coordinates?g:null;
+  }
+  function extract(json){
+    let items=[];
+    if(Array.isArray(json)) items=json;
+    else if(json&&Array.isArray(json.features)) items=json.features;
+    else if(json&&Array.isArray(json.records)) items=json.records;
+    const out=[];
+    items.forEach((it,idx)=>{
+      const g=geomOf(it); if(!g) return;
+      const lines=g.type==='LineString'?[g.coordinates]:(g.type==='MultiLineString'?g.coordinates:[]);
+      lines.forEach((ls,k)=>{
+        if(!ls||ls.length<2) return;
+        const c=[]; for(const q of ls){ if(q&&okLL(+q[0],+q[1])) c.push([+q[1],+q[0]]); }
+        if(c.length>=2) out.push({id:'rfn'+idx+'_'+k,name:'Ligne ferroviaire',coords:c});
+      });
+    });
+    return out;
+  }
+  async function getText(u){
+    let cache=null; try{ cache=await caches.open(CACHE); const hit=await cache.match(u); if(hit) return await hit.text(); }catch(e){}
+    const r=await fetch(u); if(!r.ok) throw new Error('HTTP '+r.status);
+    const clone=r.clone(); const t=await r.text();
+    try{ if(cache) await cache.put(u,clone); }catch(e){}
+    return t;
+  }
+  async function run(){
+    if(done) return;
+    let lastErr='';
+    for(const u of URLS){
+      try{
+        badge.textContent='🛤 Voies France : téléchargement…';
+        const json=JSON.parse(await getText(u));
+        const tr=extract(json);
+        if(!tr.length) throw new Error('format non reconnu');
+        tr.forEach(t=>CFF_OFFICIAL_TRACKS.push(t));
+        try{computeSyntheticStationTracks();}catch(e){}
+        try{redrawTracks();}catch(e){}
+        badge.textContent='🛤 Voies France : '+tr.length+' tronçons ✓'; done=true; return;
+      }catch(e){ lastErr=e.message; }
+    }
+    badge.textContent='🛤 Voies France : échec ('+lastErr+') — toucher pour réessayer';
+  }
+  const t=setInterval(()=>{
+    if(typeof map==='undefined'||!map||typeof CFF_OFFICIAL_TRACKS==='undefined') return; clearInterval(t);
+    badge=document.createElement('div');
+    badge.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 104px);right:8px;z-index:9000;background:#0d1a6e;color:#ffd400;padding:5px 9px;border-radius:8px;font:700 11px system-ui;cursor:pointer;max-width:70vw';
+    badge.onclick=run; document.body.appendChild(badge); run();
   },800);
 })();
 </script>
